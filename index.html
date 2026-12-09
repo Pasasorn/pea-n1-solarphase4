@@ -391,6 +391,45 @@ const STAGES = [
   {k:"close",   n:"✅ ปิดงาน", c:"var(--c6)"},
   {k:"asset",   n:"🏛️ ขึ้นทรัพย์สิน", c:"var(--c7)"}
 ];
+/* โหมดผู้ดูแล (Admin): เปิดด้วยลิงก์ ?admin=1 (เครื่องนี้จะจำไว้) · ปิดด้วย ?admin=0
+   หมายเหตุ: เป็นการซ่อนบนหน้าจอเท่านั้น ไม่ใช่การกันสิทธิ์ฝั่งเซิร์ฟเวอร์ */
+const IS_ADMIN=(()=>{try{const q=new URLSearchParams(location.search).get("admin");
+  if(q==="1")localStorage.setItem("p4-admin","1"); if(q==="0")localStorage.removeItem("p4-admin");
+  return localStorage.getItem("p4-admin")==="1";}catch(e){return false;}})();
+const ADMIN_ONLY=["permit"];              // ขออนุญาตขนานเครื่อง: ซ่อนไว้ก่อน เห็นเฉพาะ Admin
+if(!IS_ADMIN) for(let i=STAGES.length-1;i>=0;i--) if(ADMIN_ONLY.includes(STAGES[i].k)) STAGES.splice(i,1);
+if(IS_ADMIN){const b=document.createElement("div");b.textContent="🔐 โหมดผู้ดูแล";b.title="ปิดโหมดผู้ดูแล: เปิดลิงก์ ?admin=0";
+  b.style.cssText="position:fixed;right:12px;bottom:12px;z-index:90;background:#4a1463;color:#fff;padding:5px 12px;border-radius:999px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.25)";
+  (document.body||document.documentElement).appendChild(b);}
+const DOC_STAGES=["close","asset"];       // งานเอกสาร: ไม่ต้องแนบรูป/พิกัด กรอกข้อมูลเอกสารแทน
+const isDoc=k=>DOC_STAGES.includes(k);
+const todayISO=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
+function docNote(f){
+  if(f.stage==="close"){const c=f.closer||{};return `[ปิดงาน] ยืนยันปิดงานแล้ว · ผู้ปิดงาน: รหัส ${c.id} ${c.name} ตำแหน่ง ${c.pos}`;}
+  if(f.stage==="asset") return `[ขึ้นทรัพย์สิน] Asset No. ${f.assetNo} · วันที่ ${f.assetDate}`;
+  return "";
+}
+function docFields(f){
+  if(f.stage==="close"){const c=f.closer;
+    return `<div class="card pad" style="margin-top:14px;background:var(--surface-2);box-shadow:none">
+      <div class="eyebrow">✅ ยืนยันการปิดงาน</div>
+      <label style="display:flex;gap:10px;align-items:center;margin-top:10px;font-weight:600;cursor:pointer">
+        <input type="checkbox" id="closeOk" ${f.closeOk?"checked":""} style="width:22px;height:22px"> ทำการปิดงานแล้ว</label>
+      <div class="err" id="e-closeOk" hidden></div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:12px">
+        <div><label class="f" for="closerId">รหัสพนักงานผู้ปิดงาน <span>*</span></label><input class="in num" id="closerId" inputmode="numeric" value="${esc(c.id)}"><div class="err" id="e-closerId" hidden></div></div>
+        <div><label class="f" for="closerName">ชื่อ-สกุล <span>*</span></label><input class="in" id="closerName" value="${esc(c.name)}"><div class="err" id="e-closerName" hidden></div></div>
+        <div><label class="f" for="closerPos">ตำแหน่ง <span>*</span></label><input class="in" id="closerPos" placeholder="เช่น วศก.6 แผนกก่อสร้าง" value="${esc(c.pos)}"><div class="err" id="e-closerPos" hidden></div></div>
+      </div><div style="font-size:12px;color:var(--ink-3);margin-top:8px">ขั้นตอนนี้ไม่ต้องแนบรูปถ่ายและพิกัด</div></div>`;}
+  if(f.stage==="asset")
+    return `<div class="card pad" style="margin-top:14px;background:var(--surface-2);box-shadow:none">
+      <div class="eyebrow">🏛️ ข้อมูลการขึ้นทรัพย์สิน</div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:12px">
+        <div><label class="f" for="assetNo">เลขที่ทรัพย์สิน (Asset No.) <span>*</span></label><input class="in num" id="assetNo" autocomplete="off" value="${esc(f.assetNo)}"><div class="err" id="e-assetNo" hidden></div></div>
+        <div><label class="f" for="assetDate">วันที่ขึ้นทรัพย์สิน <span>*</span></label><input class="in num" id="assetDate" type="date" max="${todayISO()}" value="${esc(f.assetDate)}"><div class="err" id="e-assetDate" hidden></div></div>
+      </div><div style="font-size:12px;color:var(--ink-3);margin-top:8px">ขั้นตอนนี้ไม่ต้องแนบรูปถ่ายและพิกัด</div></div>`;
+  return "";
+}
 const S = (seq,name,prov,trip,recv,due,kwp,pv,owner,wbs,budget,accy,main)=>
   ({seq,name,prov,trip,recv,due,kwp,pv,owner,wbs,budget,
     base:{survey:1,procure:1,accy:accy,main:main,permit:0,close:0,asset:0}});
@@ -686,13 +725,14 @@ function renderReport(){
         <div><label class="f" for="stageSel">ขั้นตอนงาน <span>*</span></label>
           <select class="in" id="stageSel">${STAGES.map(g=>`<option value="${g.k}" ${f.stage===g.k?"selected":""}>${g.n}</option>`).join("")}</select></div>
         <div><label class="f" for="statusSel">สถานะ <span>*</span></label>
-          <select class="in" id="statusSel">
+          <select class="in" id="statusSel" ${isDoc(f.stage)?"disabled":""}>
             <option value="done" ${f.status==="done"?"selected":""}>แล้วเสร็จ</option>
             <option value="progress" ${f.status==="progress"?"selected":""}>กำลังดำเนินการ</option>
             <option value="issue" ${f.status==="issue"?"selected":""}>มีปัญหา / ติดขัด</option>
             <option value="none" ${f.status==="none"?"selected":""}>ยังไม่ดำเนินการ</option>
           </select></div>
       </div>
+      ${docFields(f)}
       <div style="margin-top:14px"><label class="f" for="note">บันทึกเพิ่มเติม</label>
         <textarea class="in" id="note" rows="3" placeholder="เช่น ติดตั้งแผง 16 แผ่นครบ รอเชื่อมต่ออินเวอร์เตอร์">${esc(f.note)}</textarea></div>
       ${s?`<div class="card pad" style="margin-top:14px;background:var(--surface-2);box-shadow:none">
@@ -757,6 +797,7 @@ function renderReport(){
         <div><div style="color:var(--ink-3);font-size:12px">พิกัด</div>
           <b class="num">${f.geo?f.geo.lat.toFixed(6)+", "+f.geo.lng.toFixed(6):"-"}</b></div>
       </div>
+      ${isDoc(f.stage)?`<div style="margin-top:12px"><div style="color:var(--ink-3);font-size:12px">ข้อมูลเอกสาร</div><b>${esc(docNote(f))}</b></div>`:""}
       ${f.note?`<div style="margin-top:12px"><div style="color:var(--ink-3);font-size:12px">บันทึก</div>${esc(f.note)}</div>`:""}
       <div class="shots">${f.photos.map(p=>`<div class="shot"><img src="${p.url}" alt="รูปการติดตั้ง">${p.src==="lib"?`<span style="position:absolute;left:0;top:0;background:rgba(209,67,67,.93);color:#fff;font-size:10.5px;padding:2px 7px;border-radius:0 0 7px 0;font-weight:700;letter-spacing:.2px">\u{1F5BC}\uFE0F จากคลังรูป</span>`:""}</div>`).join("")}</div>
       ${f.photos.some(p=>p.src==="lib")?`<div class="err" style="margin-top:10px;display:block">⚠️ รายงานนี้มีรูปจากคลังรูป ${f.photos.filter(p=>p.src==="lib").length} รูป — ระบบได้ปั๊มกำกับลงบนภาพและจะบันทึกไว้ให้ผู้ตรวจเห็น</div>`:""}
@@ -786,12 +827,29 @@ function wireForm(){
     };
   }
   if(f.step===2){
-    const sync=()=>{f.siteSeq=$("#siteSel").value;f.stage=$("#stageSel").value;f.status=$("#statusSel").value;f.note=$("#note").value;};
-    ["siteSel","stageSel","statusSel"].forEach(id=>$("#"+id).onchange=()=>{sync();if(id==="siteSel")renderReport();});
+    f.closer=f.closer||{id:f.emp.id,name:f.emp.name,pos:""}; f.assetNo=f.assetNo||""; f.assetDate=f.assetDate||"";
+    const v=id=>{const e=$("#"+id);return e?e.value.trim():null;};
+    const sync=()=>{f.siteSeq=$("#siteSel").value;f.stage=$("#stageSel").value;f.status=isDoc(f.stage)?"done":$("#statusSel").value;f.note=$("#note").value;
+      if($("#closeOk"))f.closeOk=$("#closeOk").checked;
+      if(v("closerId")!==null)f.closer={id:v("closerId"),name:v("closerName"),pos:v("closerPos")};
+      if(v("assetNo")!==null){f.assetNo=v("assetNo");f.assetDate=v("assetDate");}};
+    ["siteSel","stageSel","statusSel"].forEach(id=>$("#"+id).onchange=()=>{sync();if(id!=="statusSel")renderReport();});
     $("#note").oninput=sync;
     $("#back2").onclick=()=>{sync();f.step=1;renderReport();};
     $("#next2").onclick=()=>{sync();$$("#v-report .err").forEach(e=>e.hidden=true);
-      if(!f.siteSeq){fail("site","เลือกสถานที่ติดตั้งก่อน");return;} f.step=3;renderReport();};
+      if(!f.siteSeq){fail("site","เลือกสถานที่ติดตั้งก่อน");return;}
+      if(f.stage==="close"){let ok=true;
+        if(!f.closeOk){fail("closeOk","ติ๊กยืนยันว่าทำการปิดงานแล้ว");ok=false;}
+        if(!/^\d{4,10}$/.test(f.closer.id)){fail("closerId","รหัสพนักงานเป็นตัวเลข 4–10 หลัก");ok=false;}
+        if(f.closer.name.split(/\s+/).filter(Boolean).length<2){fail("closerName","กรอกทั้งชื่อและนามสกุล");ok=false;}
+        if(f.closer.pos.length<2){fail("closerPos","ระบุตำแหน่ง");ok=false;}
+        if(!ok)return;}
+      if(f.stage==="asset"){let ok=true;
+        if(!/^[0-9A-Za-z][0-9A-Za-z\-\/.]{2,29}$/.test(f.assetNo)){fail("assetNo","กรอกเลขที่ทรัพย์สิน (ตัวเลข/ตัวอักษร 3–30 ตัว)");ok=false;}
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(f.assetDate)){fail("assetDate","เลือกวันที่");ok=false;}
+        else if(f.assetDate>todayISO()){fail("assetDate","วันที่ต้องไม่เป็นวันในอนาคต");ok=false;}
+        if(!ok)return;}
+      f.step=isDoc(f.stage)?4:3;renderReport();};
   }
   if(f.step===3){
     drawShots();
@@ -814,7 +872,7 @@ function wireForm(){
     if(!f.geo) askGeo();
   }
   if(f.step===4){
-    $("#back4").onclick=()=>{f.step=3;renderReport();};
+    $("#back4").onclick=()=>{f.step=isDoc(f.stage)?2:3;renderReport();};
     $("#send").onclick=submitReport;
   }
 }
@@ -925,14 +983,16 @@ async function submitReport(){
   busyOn("กำลังเตรียมรูป…");
   try{
     const site=SITES.find(x=>String(x.seq)===String(f.siteSeq));
-    const photos=[]; for(const p of f.photos) photos.push(await toJpegData(p.blob));
+    const photos=[]; if(!isDoc(f.stage)) for(const p of f.photos) photos.push(await toJpegData(p.blob));
+    const g=f.geo||{}, dn=docNote(f);
     msg.textContent="กำลังบันทึกรายงาน…"; busyTxt("กำลังบันทึกลงระบบ…");
     const r=await call("submit",{
       siteSeq:site.seq, siteName:site.name, prov:site.prov,
-      stage:f.stage, status:f.status, note:f.note,
+      stage:f.stage, status:isDoc(f.stage)?"done":f.status, note:dn?(dn+(f.note?" · "+f.note:"")):f.note,
       empId:f.emp.id, empName:f.emp.name, empDept:f.emp.dept,
-      lat:f.geo.lat, lng:f.geo.lng, acc:f.geo.acc||0, manualGeo:!!f.geo.manual,
-      libPhotos:f.photos.filter(p=>p.src==="lib").length,
+      lat:g.lat??"", lng:g.lng??"", acc:g.acc||0, manualGeo:!!g.manual,
+      libPhotos:isDoc(f.stage)?0:f.photos.filter(p=>p.src==="lib").length,
+      closeBy:f.stage==="close"?f.closer:undefined, assetNo:f.stage==="asset"?f.assetNo:undefined, assetDate:f.stage==="asset"?f.assetDate:undefined,
       clientId:f.clientId,
       photos, pin:state.pin||""
     });
