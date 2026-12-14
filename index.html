@@ -411,6 +411,11 @@ function stageDueTag(k,done){
   const [c,t]=done===1?["p-ok","เสร็จแล้ว"]:d<0?["p-crit",`เลยกำหนด ${-d} วัน`]:d===0?["p-warn","ครบกำหนดวันนี้"]:d<=7?["p-warn",`เหลือ ${d} วัน`]:["p-idle",`เหลือ ${d} วัน`];
   return ` <span class="pill ${c}" style="font-size:11px">${t}</span>`;
 }
+/* สรุปงานเอกสารทั้ง 36 แห่ง: เสร็จ/ค้าง เทียบกำหนด */
+function docDueStats(rows){
+  return DOC_STAGES.map(k=>{const done=rows.filter(r=>r.st[k]===1).length,left=rows.length-done,d=daysTo(STAGE_DUE[k]);
+    return {k,name:STAGES.find(g=>g.k===k).n,iso:STAGE_DUE[k],done,left,days:d,overdue:left>0&&d<0};});
+}
 const todayISO=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
 function docNote(f){
   if(f.stage==="close"){const c=f.closer||{};return `[ปิดงาน] ยืนยันปิดงานแล้ว · ผู้ปิดงาน: รหัส ${c.id} ${c.name} ตำแหน่ง ${c.pos}`;}
@@ -644,7 +649,12 @@ function renderOverview(){
         <button class="btn" data-setdue="${r.s.seq}" style="margin-left:5px">🗓️ เลื่อนกำหนด</button></td></tr>`;
   }).join("");
 
-  $("#v-overview").innerHTML = tiles + `
+  const docStrip=`<div class="card pad" style="margin-top:12px"><div class="eyebrow">📅 กำหนดงานเอกสาร (ทุกแห่ง)</div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-top:10px">${docDueStats(rows).map(x=>`<div>
+      <div style="font-size:14px;font-weight:600">${x.name} · กำหนด <span class="num">${fdate(x.iso)}</span></div>
+      <div class="num" style="font-size:13px;margin-top:4px">เสร็จ ${x.done} / ${rows.length} แห่ง · ค้าง <b style="color:${x.overdue?"var(--crit)":x.left?"var(--warn)":"var(--ok)"}">${x.left}</b> แห่ง
+        ${x.left===0?'<span class="pill p-ok" style="font-size:11px">ครบทุกแห่ง</span>':x.overdue?`<span class="pill p-crit" style="font-size:11px">เลยกำหนด ${-x.days} วัน</span>`:`<span class="pill ${x.days<=7?"p-warn":"p-idle"}" style="font-size:11px">เหลือ ${x.days} วัน</span>`}</div></div>`).join("")}</div></div>`;
+  $("#v-overview").innerHTML = tiles + docStrip + `
   <div class="sec"><h2>ความคืบหน้าตามขั้นตอนงาน</h2><span class="note">อัปเดตจากการแจ้งหน้างานแบบเรียลไทม์</span></div>
   <div class="card pad">${stageBars}</div>
   <div class="sec"><h2>🔥 ต้องเร่งดำเนินการ</h2><span class="note">ทุกแห่งที่ยังติดตั้งแผงไม่แล้วเสร็จ <b class="num">${urgent.length}</b> แห่ง · เรียงตามวันครบกำหนดที่ใกล้ที่สุด${urgent.filter(r=>dueMoved(r.s)).length?` · <span class="pill p-warn" style="font-size:11px">เลื่อนกำหนดแล้ว ${urgent.filter(r=>dueMoved(r.s)).length} แห่ง</span>`:""}</span></div>
@@ -1260,6 +1270,7 @@ async function exportXLSX(){
     ["ติดตั้งหลักแล้วเสร็จ",doneMain,"แห่ง"],
     ["คิดเป็นความคืบหน้า",+(doneMain/36*100).toFixed(1),"%"],
     ["เลยกำหนดแล้วเสร็จ",rows.filter(r=>r.st.main!==1&&daysTo(dueOf(r.s))<0).length,"แห่ง"],
+    ...docDueStats(rows).map(x=>[`ค้าง${x.name.replace(/^\S+\s/,"")} (กำหนด ${fdate(x.iso)})`,x.left,"แห่ง"]),
     ["มีปัญหา/ติดขัด",rows.filter(r=>Object.values(r.st).some(v=>v===-1)).length,"แห่ง"],
     ["กำลังผลิตที่ติดตั้งแล้ว",rows.filter(r=>r.st.main===1).reduce((a,r)=>a+r.s.kwp,0),"kWp"],
     ["มูลค่างานที่ติดตั้งแล้ว",Math.round(rows.filter(r=>r.st.main===1).reduce((a,r)=>a+r.s.budget,0)),"บาท"],
@@ -1453,6 +1464,7 @@ function renderExec(){
       <div style="font-size:13px;display:grid;gap:9px">
         <div><b style="color:var(--crit)">เลยกำหนดแล้วเสร็จ ${overdue.length} แห่ง</b><div style="color:var(--ink-2)">${esc(lst(overdue))}</div></div>
         <div><b style="color:var(--warn)">ครบกำหนดภายใน 7 วัน ${soon.length} แห่ง</b><div style="color:var(--ink-2)">${esc(lst(soon))}</div></div>
+        ${docDueStats(rows).map(x=>`<div><b style="color:${x.overdue?"var(--crit)":x.left?"var(--warn)":"var(--ok)"}">${x.name.replace(/^\S+\s/,"")} กำหนด ${fdate(x.iso)} — ค้าง ${x.left} แห่ง${x.overdue?` (เลยกำหนด ${-x.days} วัน)`:x.left?` (เหลือ ${x.days} วัน)`:""}</b></div>`).join("")}
         <div><b>แจ้งปัญหาค้างอยู่ ${issues.length} แห่ง</b><div style="color:var(--ink-2)">${esc(lst(issues))}</div></div>
       </div>
 
