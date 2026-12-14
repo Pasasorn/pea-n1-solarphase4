@@ -403,6 +403,14 @@ if(IS_ADMIN){const b=document.createElement("div");b.textContent="🔐 โหม
   (document.body||document.documentElement).appendChild(b);}
 const DOC_STAGES=["close","asset"];       // งานเอกสาร: กรอกข้อมูลเอกสาร + แนบรูปอย่างน้อย 1 รูป (พร้อมพิกัดปั๊มบนรูป)
 const isDoc=k=>DOC_STAGES.includes(k);
+/* กำหนดวันงานเอกสาร (ใช้กับทุกแห่ง): ปิดงาน 21 ธ.ค. 2569 · ขึ้นทรัพย์สิน 28 ธ.ค. 2569 */
+const STAGE_DUE={close:"2026-12-21",asset:"2026-12-28"};
+function stageDueTag(k,done){
+  const iso=STAGE_DUE[k]; if(!iso) return "";
+  const d=daysTo(iso);
+  const [c,t]=done===1?["p-ok","เสร็จแล้ว"]:d<0?["p-crit",`เลยกำหนด ${-d} วัน`]:d===0?["p-warn","ครบกำหนดวันนี้"]:d<=7?["p-warn",`เหลือ ${d} วัน`]:["p-idle",`เหลือ ${d} วัน`];
+  return ` <span class="pill ${c}" style="font-size:11px">${t}</span>`;
+}
 const todayISO=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
 function docNote(f){
   if(f.stage==="close"){const c=f.closer||{};return `[ปิดงาน] ยืนยันปิดงานแล้ว · ผู้ปิดงาน: รหัส ${c.id} ${c.name} ตำแหน่ง ${c.pos}`;}
@@ -413,6 +421,7 @@ function docFields(f){
   if(f.stage==="close"){const c=f.closer;
     return `<div class="card pad" style="margin-top:14px;background:var(--surface-2);box-shadow:none">
       <div class="eyebrow">✅ ยืนยันการปิดงาน</div>
+      <div style="font-size:13px;margin-top:6px">กำหนดปิดงาน: <b class="num">${fdate(STAGE_DUE.close)}</b>${stageDueTag("close",0)}</div>
       <label style="display:flex;gap:10px;align-items:center;margin-top:10px;font-weight:600;cursor:pointer">
         <input type="checkbox" id="closeOk" ${f.closeOk?"checked":""} style="width:22px;height:22px"> ทำการปิดงานแล้ว</label>
       <div class="err" id="e-closeOk" hidden></div>
@@ -424,6 +433,7 @@ function docFields(f){
   if(f.stage==="asset")
     return `<div class="card pad" style="margin-top:14px;background:var(--surface-2);box-shadow:none">
       <div class="eyebrow">🏛️ ข้อมูลการขึ้นทรัพย์สิน</div>
+      <div style="font-size:13px;margin-top:6px">กำหนดขึ้นทรัพย์สิน: <b class="num">${fdate(STAGE_DUE.asset)}</b>${stageDueTag("asset",0)}</div>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:12px">
         <div><label class="f" for="assetNo">เลขที่ทรัพย์สิน (Asset No.) <span>*</span></label><input class="in num" id="assetNo" autocomplete="off" value="${esc(f.assetNo)}"><div class="err" id="e-assetNo" hidden></div></div>
         <div><label class="f" for="assetDate">วันที่ขึ้นทรัพย์สิน <span>*</span></label><input class="in num" id="assetDate" type="date" max="${todayISO()}" value="${esc(f.assetDate)}"><div class="err" id="e-assetDate" hidden></div></div>
@@ -1197,8 +1207,8 @@ function renderSite(){
       <div style="margin-top:18px;display:grid;gap:8px">
         ${(()=>{const ev=evidenceOf(s);return STAGES.map(g=>{const[c,t]=lvlPill(st[g.k]);
           return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line-2)">
-            <span style="font-size:13.5px">${g.n}</span>
-            <span style="display:flex;gap:7px;align-items:center">${proofMark(g.k,st[g.k],ev[g.k])}<span class="pill ${c}">${t}</span></span></div>`;}).join("");})()}
+            <span style="font-size:13.5px">${g.n}${STAGE_DUE[g.k]?` <span class="num" style="font-size:12px;color:var(--ink-3)">· กำหนด ${fdate(STAGE_DUE[g.k])}</span>`:""}</span>
+            <span style="display:flex;gap:7px;align-items:center">${STAGE_DUE[g.k]?stageDueTag(g.k,st[g.k]):""}${proofMark(g.k,st[g.k],ev[g.k])}<span class="pill ${c}">${t}</span></span></div>`;}).join("");})()}
       </div>
       <button class="btn primary" id="repsite" type="button" style="margin-top:16px">+ แจ้งสถานะแห่งนี้</button>
     </div>
