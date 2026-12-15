@@ -246,7 +246,11 @@ header.top,.wrap{zoom:var(--fs,1)}
 .linkbtn:hover{color:var(--accent);border-bottom-color:var(--accent)}
 .danger{color:var(--crit);border-color:var(--crit)}
 .danger:hover{background:var(--crit-bg)}
+/* ตรึงคอลัมน์ "จัดการ" (ปุ่มลบ/กู้คืน) ไว้ขอบขวา ไม่ต้องเลื่อนตาราง */
+table.sticky-act th:last-child,table.sticky-act td:last-child{position:sticky;right:0;z-index:2;background:var(--surface);box-shadow:-8px 0 10px -8px rgba(0,0,0,.22)}
+table.sticky-act th:last-child{background:var(--surface-2,var(--surface))}
 tr.gone td{opacity:.62}
+table.sticky-act tr.gone td:last-child{opacity:1}
 tr.gone td b{text-decoration:line-through}
 .tl{list-style:none;margin:0;padding:0}
 .tl li{position:relative;padding:0 0 20px 26px;border-left:2px solid var(--line)}
@@ -1155,7 +1159,7 @@ function renderDB(){
              <button class="btn" data-restore="${r.id}" style="margin-top:5px;font-size:12px;padding:4px 9px">กู้คืน</button>`
           : `<button class="btn danger" data-del="${r.id}" style="font-size:12px;padding:5px 10px">ลบ</button>`}</td>
       </tr>`;}).join("");
-    table=`<div class="card tablewrap"><table style="min-width:1080px"><thead><tr>
+    table=`<div class="card tablewrap"><table class="sticky-act" style="min-width:1080px"><thead><tr>
       <th>วันเวลาที่แจ้ง</th><th>สถานที่</th><th>ขั้นตอน</th><th>สถานะ</th><th>ผู้แจ้ง</th><th>พิกัด</th><th>บันทึก</th><th>รูปถ่าย</th><th>จัดการ</th>
       </tr></thead><tbody>${body||`<tr><td colspan="9" class="empty">${tab==="gone"?"ไม่มีรายการที่ถูกลบ":"ยังไม่มีการแจ้งสถานะ — เริ่มที่เมนู “แจ้งสถานะหน้างาน”"}</td></tr>`}</tbody></table></div>`;
   }
