@@ -918,7 +918,7 @@ function wireForm(){
   }
   if(f.step===4){
     $("#back4").onclick=()=>{f.step=3;renderReport();};
-    $("#send").onclick=submitReport;
+    $("#send").onclick=()=>confirmSubmit(submitReport);
   }
 }
 
@@ -1015,6 +1015,31 @@ function drawShots(){
 function toJpegData(blob){return new Promise((res,rej)=>{const fr=new FileReader();
   fr.onload=()=>res(fr.result); fr.onerror=()=>rej(new Error("อ่านไฟล์รูปไม่ได้")); fr.readAsDataURL(blob);});}
 
+/* ป๊อปอัพยืนยันก่อนส่งรายงาน */
+function confirmSubmit(go){
+  const f=state.form;
+  if(f.sending||document.getElementById("confirmModal")) return;
+  const s=SITES.find(x=>String(x.seq)===String(f.siteSeq))||{};
+  const m=document.createElement("div"); m.className="modal"; m.id="confirmModal";
+  m.innerHTML=`<div class="box" style="max-width:460px" role="dialog" aria-modal="true" aria-labelledby="cfTitle">
+    <h2 id="cfTitle" style="font-size:18px">แน่ใจใช่ไหมว่าจะรายงานสถานะดังกล่าว?</h2>
+    <div style="margin:12px 0;padding:12px;border-radius:10px;background:var(--surface-2);font-size:13.5px;line-height:1.7">
+      <div><span style="color:var(--ink-3)">สถานที่</span> <b>${esc(s.name||"-")}</b></div>
+      <div><span style="color:var(--ink-3)">ขั้นตอน</span> <b>${esc(stageName(f.stage))}</b></div>
+      <div><span style="color:var(--ink-3)">สถานะ</span> <b>${esc(statusName(isDoc(f.stage)?"done":f.status))}</b></div>
+      <div><span style="color:var(--ink-3)">ผู้แจ้ง</span> <b>${esc(f.emp.name)}</b> <span class="num">(${esc(f.emp.id)})</span></div>
+    </div>
+    <p style="font-size:12.5px;color:var(--ink-3);margin:0 0 14px">เมื่อส่งแล้วจะบันทึกลงระบบทันที หากผิดพลาดต้องให้ผู้ดูแลลบรายการภายหลัง</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn" id="cfNo" type="button">ยกเลิก ตรวจทานอีกครั้ง</button>
+      <button class="btn primary" id="cfYes" type="button">ยืนยัน ส่งรายงาน</button></div></div>`;
+  document.body.appendChild(m);
+  const close=()=>m.remove();
+  $("#cfNo",m).onclick=close;
+  m.addEventListener("click",ev=>{if(ev.target===m)close();});
+  $("#cfYes",m).onclick=()=>{close();go();};
+  $("#cfNo",m).focus();
+}
 async function submitReport(){
   const f=state.form, btn=$("#send"), msg=$("#sendmsg"), err=$("#e-send");
   if(state.online===false){
