@@ -417,9 +417,21 @@ function docDueStats(rows){
     return {k,name:STAGES.find(g=>g.k===k).n,iso:STAGE_DUE[k],done,left,days:d,overdue:left>0&&d<0};});
 }
 const todayISO=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
+/* ขึ้นทรัพย์สิน: ประเภทสินทรัพย์ Z3310 · 4 รายการย่อย (อินเวอร์เตอร์บันทึกตามจำนวนเครื่อง) */
+const ASSET_TYPE="Z3310";
+const ASSET_ITEMS=[
+  {k:"panel",code:"331001",n:"แผงแสงอาทิตย์",hint:"บันทึกรับ 1 เลขที่ทรัพย์สิน"},
+  {k:"frame",code:"331006",n:"โครงสร้างรองรับชุดแผงเซลล์แสงอาทิตย์",hint:"บันทึกรับ 1 เลขที่ทรัพย์สิน"},
+  {k:"inv",code:"331004",n:"อินเวอร์เตอร์ พร้อมอุปกรณ์สำหรับส่งข้อมูล",hint:"บันทึกรับตามจำนวนเครื่อง — กรอกเลขของแต่ละเครื่อง",multi:true},
+  {k:"dcac",code:"331007",n:"อุปกรณ์ประกอบระบบไฟฟ้า DC/AC",hint:"บันทึกรับ 1 เลขที่ทรัพย์สิน"}
+];
+const ASSET_RE=/^[0-9A-Za-z][0-9A-Za-z\-\/.]{2,29}$/;
+const assetsOf=f=>{const a=f.assets||{};return {panel:a.panel||"",frame:a.frame||"",inv:(a.inv&&a.inv.length?a.inv:[""]),dcac:a.dcac||""};};
+const assetList=f=>{const a=assetsOf(f);return ASSET_ITEMS.map(it=>({it,vals:it.multi?a.inv:[a[it.k]]}));};
+const assetSummary=f=>assetList(f).map(({it,vals})=>`${it.code}:${vals.filter(Boolean).join(",")}`).join("|");
 function docNote(f){
   if(f.stage==="close"){const c=f.closer||{};return `[ปิดงาน] ยืนยันปิดงานแล้ว · ผู้ปิดงาน: รหัส ${c.id} ${c.name} ตำแหน่ง ${c.pos}`;}
-  if(f.stage==="asset") return `[ขึ้นทรัพย์สิน] Asset No. ${f.assetNo} · วันที่ ${f.assetDate}`;
+  if(f.stage==="asset") return `[ขึ้นทรัพย์สิน ${ASSET_TYPE}] ${assetList(f).map(({it,vals})=>`${it.n} (${it.code}): ${vals.filter(Boolean).join(", ")}`).join(" · ")} · วันที่ ${f.assetDate}`;
   return "";
 }
 function docFields(f){
@@ -440,7 +452,11 @@ function docFields(f){
       <div class="eyebrow">🏛️ ข้อมูลการขึ้นทรัพย์สิน</div>
       <div style="font-size:13px;margin-top:6px">กำหนดขึ้นทรัพย์สิน: <b class="num">${fdate(STAGE_DUE.asset)}</b>${stageDueTag("asset",0)}</div>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:12px">
-        <div><label class="f" for="assetNo">เลขที่ทรัพย์สิน (Asset No.) <span>*</span></label><input class="in num" id="assetNo" autocomplete="off" value="${esc(f.assetNo)}"><div class="err" id="e-assetNo" hidden></div></div>
+        ${assetList(f).map(({it,vals})=>`<div style="grid-column:1/-1"><label class="f">${it.n} <span class="num" style="color:var(--ink-3);font-weight:400">· ${ASSET_TYPE} / ${it.code}</span> <span>*</span></label>
+          <div style="font-size:12px;color:var(--ink-3);margin-bottom:4px">${it.hint}</div>
+          ${vals.map((x,i)=>`<div style="display:flex;gap:6px;margin-bottom:6px"><input class="in num" data-asset="${it.k}" data-i="${i}" autocomplete="off" inputmode="numeric" placeholder="เลขที่ทรัพย์สิน${it.multi?" เครื่องที่ "+(i+1):""}" value="${esc(x)}">${it.multi&&vals.length>1?`<button class="btn" type="button" data-invdel="${i}" aria-label="ลบเครื่องที่ ${i+1}">×</button>`:""}</div>`).join("")}
+          ${it.multi?`<button class="btn" type="button" id="invadd" style="font-size:12.5px">＋ เพิ่มอินเวอร์เตอร์</button>`:""}
+          <div class="err" id="e-asset-${it.k}" hidden></div></div>`).join("")}
         <div><label class="f" for="assetDate">วันที่ขึ้นทรัพย์สิน <span>*</span></label><input class="in num" id="assetDate" type="date" max="${todayISO()}" value="${esc(f.assetDate)}"><div class="err" id="e-assetDate" hidden></div></div>
       </div><div style="font-size:12px;color:var(--ink-3);margin-top:8px">ขั้นตอนถัดไปต้องแนบรูปถ่ายอย่างน้อย 1 รูป</div></div>`;
   return "";
@@ -847,14 +863,18 @@ function wireForm(){
     };
   }
   if(f.step===2){
-    f.closer=f.closer||{id:f.emp.id,name:f.emp.name,pos:""}; f.assetNo=f.assetNo||""; f.assetDate=f.assetDate||"";
+    f.closer=f.closer||{id:f.emp.id,name:f.emp.name,pos:""}; f.assetNo=f.assetNo||""; f.assetDate=f.assetDate||""; f.assets=assetsOf(f);
     const v=id=>{const e=$("#"+id);return e?e.value.trim():null;};
     const sync=()=>{f.siteSeq=$("#siteSel").value;f.stage=$("#stageSel").value;f.status=isDoc(f.stage)?"done":$("#statusSel").value;f.note=$("#note").value;
       if($("#closeOk"))f.closeOk=$("#closeOk").checked;
       if(v("closerId")!==null)f.closer={id:v("closerId"),name:v("closerName"),pos:v("closerPos")};
-      if(v("assetNo")!==null){f.assetNo=v("assetNo");f.assetDate=v("assetDate");}};
+      if($("#assetDate")){const a={panel:"",frame:"",inv:[],dcac:""};
+        $$("#v-report [data-asset]").forEach(e=>{const k=e.dataset.asset,x=e.value.trim();if(k==="inv")a.inv[+e.dataset.i]=x;else a[k]=x;});
+        if(!a.inv.length)a.inv=[""];f.assets=a;f.assetNo=assetSummary(f);f.assetDate=v("assetDate");}};
     ["siteSel","stageSel","statusSel"].forEach(id=>$("#"+id).onchange=()=>{sync();if(id!=="statusSel")renderReport();});
     $("#note").oninput=sync;
+    if($("#invadd"))$("#invadd").onclick=()=>{sync();f.assets.inv.push("");renderReport();};
+    $$("#v-report [data-invdel]").forEach(b=>b.onclick=()=>{sync();f.assets.inv.splice(+b.dataset.invdel,1);if(!f.assets.inv.length)f.assets.inv=[""];renderReport();});
     $("#back2").onclick=()=>{sync();f.step=1;renderReport();};
     $("#next2").onclick=()=>{sync();$$("#v-report .err").forEach(e=>e.hidden=true);
       if(!f.siteSeq){fail("site","เลือกสถานที่ติดตั้งก่อน");return;}
@@ -865,7 +885,11 @@ function wireForm(){
         if(f.closer.pos.length<2){fail("closerPos","ระบุตำแหน่ง");ok=false;}
         if(!ok)return;}
       if(f.stage==="asset"){let ok=true;
-        if(!/^[0-9A-Za-z][0-9A-Za-z\-\/.]{2,29}$/.test(f.assetNo)){fail("assetNo","กรอกเลขที่ทรัพย์สิน (ตัวเลข/ตัวอักษร 3–30 ตัว)");ok=false;}
+        const seen={};
+        assetList(f).forEach(({it,vals})=>{let msg="";
+          vals.forEach(x=>{if(!msg){ if(!ASSET_RE.test(x))msg="กรอกเลขที่ทรัพย์สินให้ครบ (ตัวเลข/ตัวอักษร 3–30 ตัว)"; else if(seen[x])msg="เลขที่ทรัพย์สิน "+x+" ซ้ำกัน"; }
+            seen[x]=1;});
+          if(msg){fail("asset-"+it.k,msg);ok=false;}});
         if(!/^\d{4}-\d{2}-\d{2}$/.test(f.assetDate)){fail("assetDate","เลือกวันที่");ok=false;}
         else if(f.assetDate>todayISO()){fail("assetDate","วันที่ต้องไม่เป็นวันในอนาคต");ok=false;}
         if(!ok)return;}
@@ -1013,7 +1037,7 @@ async function submitReport(){
       empId:f.emp.id, empName:f.emp.name, empDept:f.emp.dept,
       lat:g.lat??"", lng:g.lng??"", acc:g.acc||0, manualGeo:!!g.manual,
       libPhotos:f.photos.filter(p=>p.src==="lib").length,
-      closeBy:f.stage==="close"?f.closer:undefined, assetNo:f.stage==="asset"?f.assetNo:undefined, assetDate:f.stage==="asset"?f.assetDate:undefined,
+      closeBy:f.stage==="close"?f.closer:undefined, assetNo:f.stage==="asset"?assetSummary(f):undefined, assetType:f.stage==="asset"?ASSET_TYPE:undefined, assetItems:f.stage==="asset"?{panel:f.assets.panel,frame:f.assets.frame,inverter:f.assets.inv.filter(Boolean),dcac:f.assets.dcac}:undefined, assetDate:f.stage==="asset"?f.assetDate:undefined,
       clientId:f.clientId,
       photos, pin:state.pin||""
     });
