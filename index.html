@@ -1890,19 +1890,10 @@ const API_URL = "https://script.google.com/macros/s/AKfycbziF_jfB4zqU8jojsTVwu_d
 
 const hasGAS=()=>typeof google!=="undefined"&&google.script&&google.script.run;
 function xhrCall(action,payload,job){
-  return new Promise((res,rej)=>{
-    const x=new XMLHttpRequest(); x.open("POST",API_URL);
-    x.setRequestHeader("Content-Type","text/plain;charset=utf-8");
-    x.upload.onprogress=e=>{ if(e.lengthComputable&&job){
-      const kb=Math.round(e.total/1024);
-      job.set(20+e.loaded/e.total*50,"กำลังส่งข้อมูล"+(kb>200?" ("+(kb/1024).toFixed(1)+" MB)":"")+"…"); } };
-    x.upload.onload=()=>{ if(job)job.creep(94,"เซิร์ฟเวอร์กำลังบันทึก…"); };
-    x.onload=()=>{ try{ if(job)job.set(96,"กำลังประมวลผลผลลัพธ์…"); res(JSON.parse(x.responseText)); }catch(e){ rej(new Error("เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ")); } };
-    x.onerror=()=>rej(new Error("ติดต่อเซิร์ฟเวอร์ไม่ได้")); x.ontimeout=()=>rej(new Error("เซิร์ฟเวอร์ตอบช้าเกินไป"));
-    x.timeout=180000;
-    if(job)job.creep(94);   // กันเงียบ: ถ้าเบราว์เซอร์ไม่รายงานความคืบหน้าการอัปโหลด ก็ยังขยับ
-    x.send(JSON.stringify({action,payload}));
-  });
+  /* ห้ามใช้ XHR + upload.onprogress: จะเกิด preflight ที่ Apps Script ไม่ตอบ → CORS บล็อก — ใช้ fetch ธรรมดา + % ขยับระหว่างรอ */
+  const body=JSON.stringify({action,payload}), kb=Math.max(1,Math.round(body.length/1024));
+  job.set(20,"กำลังส่งข้อมูล"+(kb>200?" ("+(kb/1024).toFixed(1)+" MB)":"")+"…"); job.creep(94,"กำลังส่งและให้เซิร์ฟเวอร์บันทึก…");
+  return fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body}).then(r=>r.json()).then(r=>{job.set(96,"กำลังประมวลผลผลลัพธ์…");return r;});
 }
 function call(action,payload,job){
   if(hasGAS()){
