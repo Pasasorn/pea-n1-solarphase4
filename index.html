@@ -220,17 +220,21 @@ header.top,.wrap{zoom:var(--fs,1)}
 .card.stripe,.chartcard{border-left:4px solid var(--stripe,var(--line))}
 
 /* ---------- ม่านกันกดซ้ำระหว่างอัปโหลด ---------- */
-#busy{position:fixed;inset:0;z-index:200;background:rgba(10,14,12,.80);backdrop-filter:blur(3px);
-  display:grid;place-items:center;padding:24px;-webkit-tap-highlight-color:transparent}
-#busy .bx{background:var(--surface);border-radius:14px;padding:26px 24px;max-width:340px;width:100%;text-align:center;
-  box-shadow:0 18px 50px rgba(0,0,0,.4)}
-#busy .sp{width:46px;height:46px;margin:0 auto 14px;border-radius:50%;
-  border:4px solid var(--line);border-top-color:var(--accent);animation:spin .9s linear infinite}
+#busy{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:rgba(30,10,40,.86);backdrop-filter:blur(3px);padding:16px;color:#fff;transition:opacity .45s ease}
+#busy.out{opacity:0;pointer-events:none}
+#busy .bx{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:92vw;text-align:center}
+#busy svg{width:min(300px,74vw);height:auto;overflow:visible}
+#busy .cell{fill:#1d3557;stroke:#7fa8d6;stroke-width:.6;transition:fill .35s ease}
+#busy .cell.on{fill:#e3a72a;stroke:#ffe29a}
+#busy .sun{transform-origin:258px 22px;animation:spin 9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-#busy b{display:block;font-size:17px;margin-bottom:5px}
-#busy p{margin:0;font-size:13.5px;color:var(--ink-2);line-height:1.5}
-#busy .warn{margin-top:12px;font-size:13px;font-weight:700;color:var(--crit)}
-@media (prefers-reduced-motion:reduce){#busy .sp{animation-duration:2.4s}}
+#busy .pct{font-size:40px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+#busy .pct small{font-size:18px;font-weight:400;opacity:.8;margin-left:2px}
+#busy .bar{width:min(300px,74vw);height:8px;border-radius:8px;background:rgba(255,255,255,.18);overflow:hidden}
+#busy .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#f0bf4c,#e3a72a);border-radius:8px;transition:width .35s ease}
+#busy .txt{font-size:15px;font-weight:600;min-height:1.5em}
+#busy .warn{font-size:13px;font-weight:700;color:#ffd27a}
+@media (prefers-reduced-motion:reduce){#busy .sun{animation:none}#busy .cell,#busy .bar i{transition:none}}
 
 /* ---------- extras ---------- */
 .authbar{background:var(--crit-bg);border:1px solid var(--crit);border-left-width:4px;border-radius:var(--r);
@@ -1054,12 +1058,13 @@ async function submitReport(){
   f.sending=true;
   f.clientId = f.clientId || newCid();   // คีย์กันซ้ำ — ส่งซ้ำด้วยคีย์เดิมจะไม่เกิดแถวใหม่
   btn.disabled=true; err.hidden=true; msg.textContent="กำลังอัปโหลดรูป…";
-  busyOn("กำลังเตรียมรูป…");
+  const job=busyOn(f.photos.length?"กำลังเตรียมรูป…":"กำลังบันทึกลงระบบ…");
   try{
     const site=SITES.find(x=>String(x.seq)===String(f.siteSeq));
-    const photos=[]; for(const p of f.photos) photos.push(await toJpegData(p.blob));
+    const photos=[]; const nph=f.photos.length;
+    for(let k=0;k<nph;k++){ photos.push(await toJpegData(f.photos[k].blob)); job.set(2+(k+1)/nph*18,"กำลังเตรียมรูป "+(k+1)+"/"+nph+"…"); }
     const g=f.geo||{}, dn=docNote(f);
-    msg.textContent="กำลังบันทึกรายงาน…"; busyTxt("กำลังบันทึกลงระบบ…");
+    msg.textContent="กำลังบันทึกรายงาน…"; job.set(20,"กำลังส่งข้อมูลและรูป…");
     const r=await call("submit",{
       siteSeq:site.seq, siteName:site.name, prov:site.prov,
       stage:f.stage, status:isDoc(f.stage)?"done":f.status, note:dn?(dn+(f.note?" · "+f.note:"")):f.note,
@@ -1069,10 +1074,11 @@ async function submitReport(){
       closeBy:f.stage==="close"?f.closer:undefined, assetNo:f.stage==="asset"?assetSummary(f):undefined, assetType:f.stage==="asset"?ASSET_TYPE:undefined, assetItems:f.stage==="asset"?{panel:f.assets.panel,frame:f.assets.frame,inverter:f.assets.inv.filter(Boolean),dcac:f.assets.dcac}:undefined, assetDate:f.stage==="asset"?f.assetDate:undefined,
       clientId:f.clientId,
       photos, pin:state.pin||""
-    });
+    },job);
     if(!r||!r.ok) throw new Error(r&&r.error||"บันทึกไม่สำเร็จ");
-    busyTxt("กำลังอัปเดตหน้าจอ…");
+    job.set(96,"กำลังอัปเดตหน้าจอ…");
     await refresh(true);
+    job.done("บันทึกแล้ว");
     msg.textContent="";
     state.form={step:1,emp:f.emp,siteSeq:"",stage:"main",status:"done",note:"",photos:[],geo:f.geo};
     go("db");
@@ -1083,20 +1089,48 @@ async function submitReport(){
   }
   busyOff(); f.sending=false; btn.disabled=false;
 }
-/* ---------- ม่านกันกดซ้ำ ---------- */
-function busyOn(txt){
-  busyOff();
-  const d=document.createElement("div"); d.id="busy";
-  d.innerHTML=`<div class="bx"><div class="sp"></div>
-    <b>${esc(txt||"กำลังบันทึก…")}</b>
-    <p>กำลังอัปโหลดรูปและบันทึกลงระบบ<br>อาจใช้เวลา 5–20 วินาที ขึ้นกับสัญญาณ</p>
-    <div class="warn">⚠️ ห้ามปิดหน้านี้ ห้ามกดย้อนกลับ และไม่ต้องกดส่งซ้ำ</div></div>`;
-  d.addEventListener("click",e=>e.stopPropagation(),true);
-  document.body.appendChild(d);
-  document.body.style.overflow="hidden";
+/* ---------- ม่านกันกดซ้ำ: แผง Solar + % ความคืบหน้า ---------- */
+const PANEL_COLS=6,PANEL_ROWS=4,PANEL_N=24;
+function panelSvg(){
+  const cw=34,ch=26,gap=3,x0=40,y0=48,W=PANEL_COLS*(cw+gap)-gap,H=PANEL_ROWS*(ch+gap)-gap;
+  let rects="",rays="";
+  for(let r=0;r<PANEL_ROWS;r++)for(let c=0;c<PANEL_COLS;c++)rects+=`<rect class="cell" x="${x0+c*(cw+gap)}" y="${y0+r*(ch+gap)}" width="${cw}" height="${ch}" rx="2"/>`;
+  for(let i=0;i<8;i++){const a=i*Math.PI/4;rays+=`<line x1="${258+Math.cos(a)*15}" y1="${22+Math.sin(a)*15}" x2="${258+Math.cos(a)*22}" y2="${22+Math.sin(a)*22}"/>`;}
+  return `<svg viewBox="0 0 300 220" aria-hidden="true"><g class="sun" stroke="#f0bf4c" stroke-width="3" stroke-linecap="round"><circle cx="258" cy="22" r="10" fill="#f0bf4c" stroke="none"/>${rays}</g>
+  <rect x="${x0-6}" y="${y0-6}" width="${W+12}" height="${H+12}" rx="5" fill="#0f2238" stroke="#c9d6e6" stroke-width="2.5"/>${rects}
+  <path d="M${x0+W/2-4} ${y0+H+6} L${x0+W/2-14} 212 M${x0+W/2+4} ${y0+H+6} L${x0+W/2+14} 212" stroke="#c9d6e6" stroke-width="4" stroke-linecap="round"/>
+  <line x1="${x0+10}" y1="212" x2="${x0+W-10}" y2="212" stroke="#c9d6e6" stroke-width="4" stroke-linecap="round"/></svg>`;
 }
-function busyTxt(t){const b=document.querySelector("#busy b"); if(b)b.textContent=t;}
-function busyOff(){const d=document.getElementById("busy"); if(d)d.remove(); document.body.style.overflow="";}
+/* job = busy("ข้อความ",{warn:true}) → job.set(%,ข้อความ) · job.creep(เพดาน%,ข้อความ) · job.done(ข้อความ) · job.close() */
+function busy(text,opt){
+  opt=opt||{};
+  const old=document.getElementById("busy"); if(old)old.remove();
+  const d=document.createElement("div"); d.id="busy"; d.setAttribute("role","progressbar");
+  d.setAttribute("aria-valuemin","0"); d.setAttribute("aria-valuemax","100");
+  d.innerHTML=`<div class="bx">${panelSvg()}<div class="pct"><span>0</span><small>%</small></div><div class="bar"><i></i></div>
+    <div class="txt"></div>${opt.warn?'<div class="warn">⚠️ ห้ามปิดหน้านี้ ห้ามกดย้อนกลับ และไม่ต้องกดส่งซ้ำ</div>':""}</div>`;
+  d.addEventListener("click",e=>e.stopPropagation(),true);
+  document.body.appendChild(d); document.body.style.overflow="hidden";
+  const cs=[...d.querySelectorAll(".cell")],pe=d.querySelector(".pct span"),be=d.querySelector(".bar i"),te=d.querySelector(".txt");
+  let v=0,shut=false,tm=null,guard=null;
+  const paint=()=>{const on=Math.round(v/100*PANEL_N);cs.forEach((c,i)=>c.classList.toggle("on",i<on));
+    pe.textContent=Math.round(v);be.style.width=v+"%";d.setAttribute("aria-valuenow",Math.round(v));};
+  const end=()=>{shut=true;clearInterval(tm);clearTimeout(guard);document.body.style.overflow="";};
+  const api={
+    set(p,t){if(shut)return;v=Math.max(v,Math.min(100,p));paint();if(t)te.textContent=t;},
+    creep(cap,t){if(shut)return;clearInterval(tm);if(t)te.textContent=t;
+      tm=setInterval(()=>{if(v<cap)api.set(v+Math.max(.2,(cap-v)*.05));},300);},
+    done(t){if(shut)return;api.set(100,t||"เสร็จแล้ว");end();setTimeout(()=>{d.classList.add("out");setTimeout(()=>d.remove(),450);},400);},
+    close(){if(shut)return;end();d.remove();}
+  };
+  guard=setTimeout(api.close,240000);   // กันค้างบังหน้าจอ 4 นาที
+  api.set(2,text||"กำลังดำเนินการ…");
+  return api;
+}
+let curJob=null;
+function busyOn(txt){busyOff();curJob=busy(txt||"กำลังบันทึก…",{warn:true});return curJob;}
+function busyTxt(t,p){if(curJob)curJob.set(p||0,t);}
+function busyOff(){if(curJob){curJob.close();curJob=null;}}
 const newCid=()=>"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 
 function toast(t){
@@ -1210,15 +1244,19 @@ function askDelete(id,action){
     if(byName.split(/\s+/).filter(Boolean).length<2){err.textContent="กรอกทั้งชื่อและนามสกุล";err.hidden=false;return;}
     if(reason.length<10){err.textContent="ระบุเหตุผลอย่างน้อย 10 ตัวอักษร";err.hidden=false;return;}
     err.hidden=true; $("#dOk",m).disabled=true;
+    const job=busy(del?"กำลังลบรายการ…":"กำลังกู้คืนรายการ…");
     try{
-      const res=await call("delete",{reportId:id,action:del?"delete":"restore",byId,byName,byDept,reason});
+      job.set(20);
+      const res=await call("delete",{reportId:id,action:del?"delete":"restore",byId,byName,byDept,reason},job);
       if(!res||!res.ok) throw new Error(res&&res.error||"ทำรายการไม่สำเร็จ");
+      job.set(96,"กำลังอัปเดตหน้าจอ…");
       await refresh(true);
+      job.done("เสร็จแล้ว");
       m.remove(); toast(del?"ลบรายการแล้ว — บันทึกผู้ลบไว้ในระบบ":"กู้คืนรายการเรียบร้อย");
     }catch(ex){
       err.textContent="ทำรายการไม่สำเร็จ: "+(ex&&ex.message||"ไม่ทราบสาเหตุ");
       err.hidden=false; $("#dOk",m).disabled=false;
-    }
+    }finally{ job.close(); }
   };
 }
 
@@ -1792,9 +1830,15 @@ async function saveDue(){
 
 async function pushDue(p){
   if(state.online===false) throw new Error("ยังติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่");
-  const r=await call("setdue",{...p,pin:state.pin||""});
-  if(!r||!r.ok) throw new Error(r&&r.error||"บันทึกไม่สำเร็จ");
-  await refresh(true);
+  const job=busy("กำลังบันทึกกำหนดวันที่…");
+  try{
+    job.set(20);
+    const r=await call("setdue",{...p,pin:state.pin||""},job);
+    if(!r||!r.ok) throw new Error(r&&r.error||"บันทึกไม่สำเร็จ");
+    job.set(96,"กำลังอัปเดตหน้าจอ…");
+    await refresh(true);
+    job.done("บันทึกแล้ว");
+  }finally{ job.close(); }
 }
 
 function render(){
@@ -1845,7 +1889,22 @@ $("#themebtn").onclick=()=>{
 const API_URL = "https://script.google.com/macros/s/AKfycbziF_jfB4zqU8jojsTVwu_dQvlvDxhxJA0bwB7C92-1yFgElrFyDy6upNDaExLWWb-1/exec";
 
 const hasGAS=()=>typeof google!=="undefined"&&google.script&&google.script.run;
-function call(action,payload){
+function xhrCall(action,payload,job){
+  return new Promise((res,rej)=>{
+    const x=new XMLHttpRequest(); x.open("POST",API_URL);
+    x.setRequestHeader("Content-Type","text/plain;charset=utf-8");
+    x.upload.onprogress=e=>{ if(e.lengthComputable&&job){
+      const kb=Math.round(e.total/1024);
+      job.set(20+e.loaded/e.total*50,"กำลังส่งข้อมูล"+(kb>200?" ("+(kb/1024).toFixed(1)+" MB)":"")+"…"); } };
+    x.upload.onload=()=>{ if(job)job.creep(94,"เซิร์ฟเวอร์กำลังบันทึก…"); };
+    x.onload=()=>{ try{ if(job)job.set(96,"กำลังประมวลผลผลลัพธ์…"); res(JSON.parse(x.responseText)); }catch(e){ rej(new Error("เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ")); } };
+    x.onerror=()=>rej(new Error("ติดต่อเซิร์ฟเวอร์ไม่ได้")); x.ontimeout=()=>rej(new Error("เซิร์ฟเวอร์ตอบช้าเกินไป"));
+    x.timeout=180000;
+    if(job)job.creep(94);   // กันเงียบ: ถ้าเบราว์เซอร์ไม่รายงานความคืบหน้าการอัปโหลด ก็ยังขยับ
+    x.send(JSON.stringify({action,payload}));
+  });
+}
+function call(action,payload,job){
   if(hasGAS()){
     const fn={submit:"apiSubmit",delete:"apiDelete",list:"apiList"}[action];
     return new Promise((res,rej)=>{
@@ -1854,14 +1913,17 @@ function call(action,payload){
     });
   }
   if(!API_URL) return Promise.reject(new Error("ยังไม่ได้ตั้งค่า API_URL"));
+  if(job) return xhrCall(action,payload,job);
   return fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
     body:JSON.stringify({action,payload})}).then(r=>r.json());
 }
 async function refresh(quiet){
   const st=$("#dbstate");
   if(!quiet&&st)st.textContent="กำลังโหลดข้อมูล…";
+  const job=quiet?null:busy("กำลังโหลดข้อมูลรายงาน…");
+  if(job){job.set(8);job.creep(90);}
   try{
-    const r=await call("list");
+    const r=await call("list",undefined,job&&!hasGAS()?job:undefined);
     if(!r||!r.ok) throw new Error(r&&r.error||"อ่านข้อมูลไม่สำเร็จ");
     state.reports=(r.reports||[]).map(x=>({...x,ts:Number(x.ts)||0,siteSeq:Number(x.siteSeq),
       lat:Number(x.lat),lng:Number(x.lng),delTs:Number(x.delTs)||0}));
@@ -1871,11 +1933,14 @@ async function refresh(quiet){
       deleted:!!Number(x.deleted)}));
     state.online=true;
     if(st)st.textContent="เชื่อมต่อแล้ว · อัปเดต "+new Date().toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"});
+    if(job)job.set(98,"กำลังแสดงผล…");
   }catch(e){
     state.online=false;
     if(st)st.textContent="เชื่อมต่อไม่ได้ — "+(e.message||"");
+    if(job)job.close();
   }
   render();
+  if(job)job.done("พร้อมใช้งาน");
 }
 if(!API_URL||API_URL.indexOf("script.google.com")<0){
   window.__BOOTLOG.push("ยังไม่ได้ตั้งค่า API_URL — เปิดไฟล์ index.html แล้ววาง URL /exec ของ Apps Script");
