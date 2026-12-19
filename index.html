@@ -1051,7 +1051,7 @@ function confirmSubmit(go){
 async function submitReport(){
   const f=state.form, btn=$("#send"), msg=$("#sendmsg"), err=$("#e-send");
   if(state.online===false){
-    err.innerHTML='<b>ยังติดต่อเซิร์ฟเวอร์ไม่ได้</b><br>ตรวจสอบสัญญาณอินเทอร์เน็ต แล้วกดส่งอีกครั้ง — ข้อมูลที่กรอกไว้ยังอยู่';
+    err.innerHTML='<b>ขณะนี้ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้</b><br>ตรวจสอบสัญญาณอินเทอร์เน็ต แล้วกดส่งอีกครั้ง — ข้อมูลที่กรอกไว้ยังอยู่';
     err.hidden=false; return;
   }
   if(f.sending) return;                 // กันกดซ้ำในเครื่องเดียวกัน
@@ -1078,13 +1078,13 @@ async function submitReport(){
     if(!r||!r.ok) throw new Error(r&&r.error||"บันทึกไม่สำเร็จ");
     job.set(96,"กำลังอัปเดตหน้าจอ…");
     await refresh(true);
-    job.done("บันทึกแล้ว");
+    job.done("บันทึกข้อมูลเรียบร้อย");
     msg.textContent="";
     state.form={step:1,emp:f.emp,siteSeq:"",stage:"main",status:"done",note:"",photos:[],geo:f.geo};
     go("db");
     toast(r.duplicate?"รายการนี้บันทึกไว้แล้ว (ระบบกันการส่งซ้ำ)":"บันทึกการแจ้งสถานะเรียบร้อย");
   }catch(e){
-    err.textContent="บันทึกไม่สำเร็จ: "+(e&&e.message||"ไม่ทราบสาเหตุ")+" — ลองกดส่งใหม่อีกครั้ง (ระบบกันการบันทึกซ้ำให้แล้ว)";
+    err.textContent="บันทึกข้อมูลไม่สำเร็จ: "+(e&&e.message||"ไม่ทราบสาเหตุ")+" — กรุณากดส่งอีกครั้ง (ระบบกันการบันทึกซ้ำให้แล้ว)";
     err.hidden=false; msg.textContent="";
   }
   busyOff(); f.sending=false; btn.disabled=false;
@@ -1108,7 +1108,7 @@ function busy(text,opt){
   const d=document.createElement("div"); d.id="busy"; d.setAttribute("role","progressbar");
   d.setAttribute("aria-valuemin","0"); d.setAttribute("aria-valuemax","100");
   d.innerHTML=`<div class="bx">${panelSvg()}<div class="pct"><span>0</span><small>%</small></div><div class="bar"><i></i></div>
-    <div class="txt"></div>${opt.warn?'<div class="warn">⚠️ ห้ามปิดหน้านี้ ห้ามกดย้อนกลับ และไม่ต้องกดส่งซ้ำ</div>':""}</div>`;
+    <div class="txt"></div>${opt.warn?'<div class="warn">⚠️ กรุณาอย่าปิดหน้านี้ อย่ากดย้อนกลับ และไม่ต้องกดส่งซ้ำ</div>':""}</div>`;
   d.addEventListener("click",e=>e.stopPropagation(),true);
   document.body.appendChild(d); document.body.style.overflow="hidden";
   const cs=[...d.querySelectorAll(".cell")],pe=d.querySelector(".pct span"),be=d.querySelector(".bar i"),te=d.querySelector(".txt");
@@ -1120,7 +1120,7 @@ function busy(text,opt){
     set(p,t){if(shut)return;v=Math.max(v,Math.min(100,p));paint();if(t)te.textContent=t;},
     creep(cap,t){if(shut)return;clearInterval(tm);if(t)te.textContent=t;
       tm=setInterval(()=>{if(v<cap)api.set(v+Math.max(.2,(cap-v)*.05));},300);},
-    done(t){if(shut)return;api.set(100,t||"เสร็จแล้ว");end();setTimeout(()=>{d.classList.add("out");setTimeout(()=>d.remove(),450);},400);},
+    done(t){if(shut)return;api.set(100,t||"ดำเนินการเรียบร้อย");end();setTimeout(()=>{d.classList.add("out");setTimeout(()=>d.remove(),450);},400);},
     close(){if(shut)return;end();d.remove();}
   };
   guard=setTimeout(api.close,240000);   // กันค้างบังหน้าจอ 4 นาที
@@ -1251,8 +1251,8 @@ function askDelete(id,action){
       if(!res||!res.ok) throw new Error(res&&res.error||"ทำรายการไม่สำเร็จ");
       job.set(96,"กำลังอัปเดตหน้าจอ…");
       await refresh(true);
-      job.done("เสร็จแล้ว");
-      m.remove(); toast(del?"ลบรายการแล้ว — บันทึกผู้ลบไว้ในระบบ":"กู้คืนรายการเรียบร้อย");
+      job.done("ดำเนินการเรียบร้อย");
+      m.remove(); toast(del?"ลบรายการเรียบร้อย — ระบบบันทึกชื่อผู้ลบไว้แล้ว":"กู้คืนรายการเรียบร้อย");
     }catch(ex){
       err.textContent="ทำรายการไม่สำเร็จ: "+(ex&&ex.message||"ไม่ทราบสาเหตุ");
       err.hidden=false; $("#dOk",m).disabled=false;
@@ -1712,7 +1712,7 @@ function renderAuthbar(){
   const el=$("#authbar"); if(!el)return;
   if(state.online!==false){el.hidden=true;return;}
   el.hidden=false;
-  el.innerHTML=`<b>⚠️ ติดต่อเซิร์ฟเวอร์ไม่ได้</b>
+  el.innerHTML=`<b>⚠️ ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้</b>
     ข้อมูลที่แสดงอาจไม่เป็นปัจจุบัน และยังส่งรายงานใหม่ไม่ได้
     <ol><li>ตรวจสอบสัญญาณอินเทอร์เน็ต / สัญญาณมือถือ</li>
     <li>กดปุ่ม <b>รีเฟรช</b> ที่มุมขวาบน</li>
@@ -1822,14 +1822,14 @@ async function saveDue(){
     toast("บันทึกกำหนดวันแล้วเสร็จใหม่เรียบร้อย");
     renderDue();
   }catch(e){
-    const el=$("#e-dSend"); if(el){el.textContent="บันทึกไม่สำเร็จ: "+(e&&e.message||"ไม่ทราบสาเหตุ");el.hidden=false;}
+    const el=$("#e-dSend"); if(el){el.textContent="บันทึกข้อมูลไม่สำเร็จ: "+(e&&e.message||"ไม่ทราบสาเหตุ");el.hidden=false;}
     msg.textContent="";
   }
   btn.disabled=false;
 }
 
 async function pushDue(p){
-  if(state.online===false) throw new Error("ยังติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่");
+  if(state.online===false) throw new Error("ขณะนี้ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่");
   const job=busy("กำลังบันทึกกำหนดวันที่…");
   try{
     job.set(20);
@@ -1837,7 +1837,7 @@ async function pushDue(p){
     if(!r||!r.ok) throw new Error(r&&r.error||"บันทึกไม่สำเร็จ");
     job.set(96,"กำลังอัปเดตหน้าจอ…");
     await refresh(true);
-    job.done("บันทึกแล้ว");
+    job.done("บันทึกข้อมูลเรียบร้อย");
   }finally{ job.close(); }
 }
 
@@ -1927,7 +1927,7 @@ async function refresh(quiet){
     if(job)job.set(98,"กำลังแสดงผล…");
   }catch(e){
     state.online=false;
-    if(st)st.textContent="เชื่อมต่อไม่ได้ — "+(e.message||"");
+    if(st)st.textContent="ไม่สามารถเชื่อมต่อระบบได้ — "+(e.message||"");
     if(job)job.close();
   }
   render();
