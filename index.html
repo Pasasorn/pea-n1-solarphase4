@@ -379,6 +379,7 @@ tr.gone td b{text-decoration:line-through}
       <section id="v-analytics" hidden></section>
       <section id="v-exec" hidden></section>
       <section id="v-due" hidden></section>
+      <section id="v-docs" hidden></section>
       <section id="v-site" hidden></section>
     </div>
   </main>
@@ -527,7 +528,7 @@ const nf=n=>n.toLocaleString("th-TH",{maximumFractionDigits:0});
 const state={view:"overview",reports:[],audit:[],due:[],online:null,pin:"",siteSel:null,execTab:"summary",
   form:{step:1,emp:{id:"",name:"",dept:""},siteSeq:"",stage:"main",status:"done",note:"",photos:[],geo:null},
   dueForm:{siteSeq:"",newDue:"",reason:"",empId:"",empName:"",empDept:""},
-  filt:{stage:"all",prov:"all",q:""}, dbFilt:{q:"",tab:"live"}};
+  filt:{stage:"all",prov:"all",q:""}, dbFilt:{q:"",tab:"live"}, urgStage:"main", docF:{job:"all",st:"all",prov:"all",q:""}};
 
 const live=()=>state.reports.filter(r=>!r.deleted);
 
@@ -587,6 +588,8 @@ const VIEWS=[
    ic:'<path d="M12 5v14M5 12h14"/>'},
   {k:"db", n:"🗂️ ฐานข้อมูลการแจ้ง", sub:"บันทึกการแจ้งสถานะทั้งหมด พร้อมรูปถ่ายและพิกัด",
    ic:'<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'},
+  {k:"docs", n:"📑 ติดตามงานปิดงาน / ขึ้นทะเบียนทรัพย์สิน", sub:"สถานะงานปิดงานและขึ้นทะเบียนทรัพย์สินรายแห่ง พร้อมตัวกรองตามสถานะ กำหนดเวลา และจังหวัด",
+   ic:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 14l2 2 4-4"/>'},
   {k:"analytics", n:"📈 วิเคราะห์ความคืบหน้า", sub:"ความคืบหน้าตามขั้นตอน จังหวัด และกำหนดแล้วเสร็จ",
    ic:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'},
   {k:"due", n:"🗓️ กำหนดวันแล้วเสร็จใหม่", sub:"เลื่อน/แก้ไขวันที่ต้องติดตั้งให้แล้วเสร็จ พร้อมบันทึกผู้ขอและเหตุผล",
@@ -594,7 +597,7 @@ const VIEWS=[
   {k:"exec", n:"📄 รายงานสรุป", sub:"รายงานสำหรับผู้บริหาร — พิมพ์เป็น PDF หรือส่งออก Excel",
    ic:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'}
 ];
-const ALLVIEWS=["overview","report","db","analytics","exec","due","site"];
+const ALLVIEWS=["overview","report","db","docs","analytics","exec","due","site"];
 function buildNav(){
   $("#nav").innerHTML=VIEWS.map(v=>`<button class="navbtn" type="button" data-v="${v.k}" aria-current="${v.k===state.view}">
     <svg viewBox="0 0 24 24">${v.ic}</svg><span class="navlabel">${v.n}</span>
@@ -622,6 +625,12 @@ function renderOverview(){
   const pvDone=rows.filter(r=>r.st.main===1).reduce((a,r)=>a+r.s.pv,0);
   const kwDone=rows.filter(r=>r.st.main===1).reduce((a,r)=>a+r.s.kwp,0);
   const urgent=rows.filter(r=>r.st.main!==1).map(r=>({...r,d:daysTo(dueOf(r.s))})).sort((a,b)=>a.d-b.d);
+  /* ต้องเร่งดำเนินการ: เลือกดูได้ 3 งาน — ติดตั้งแผง / ปิดงาน / ขึ้นทะเบียนทรัพย์สิน */
+  const URG=[{k:"main",n:"☀️ ติดตั้งแผง/อินเวอร์เตอร์",short:"ติดตั้งแผง"},{k:"close",n:"✅ ปิดงาน",short:"ปิดงาน"},{k:"asset",n:"🏛️ ขึ้นทะเบียนทรัพย์สิน",short:"ขึ้นทะเบียนทรัพย์สิน"}];
+  const us=URG.find(x=>x.k===state.urgStage)||URG[0];
+  const dueFor=(s,k)=>k==="main"?dueOf(s):STAGE_DUE[k];
+  const urgBy=k=>rows.filter(r=>r.st[k]!==1).map(r=>({...r,d:daysTo(dueFor(r.s,k))})).sort((a,b)=>a.d-b.d);
+  const urgList=urgBy(us.k);
   const overdue=urgent.filter(r=>r.d<0).length;
 
   const tiles=`<div class="tiles">
@@ -661,16 +670,16 @@ function renderOverview(){
       </div></div>`;
   }).join("");
 
-  const urg=urgent.map(r=>{
+  const urg=urgList.map(r=>{
     const cls=r.d<0?"p-crit":r.d<=7?"p-warn":"p-idle";
     const txt=r.d<0?`เลยกำหนด ${-r.d} วัน`:r.d===0?"ครบกำหนดวันนี้":`เหลือ ${r.d} วัน`;
     return `<tr><td><button class="linkbtn" data-site="${r.s.seq}">${esc(r.s.name)}</button><div style="font-size:12px;color:var(--ink-3)">${esc(r.s.prov)} · เที่ยวที่ ${r.s.trip}</div></td>
-      <td class="num"><b>${fdate(dueOf(r.s))}</b>${dueTag(r.s)}
-        ${dueMoved(r.s)?`<div style="font-size:11.5px;color:var(--ink-3);text-decoration:line-through">เดิม ${fdate(r.s.due)}</div>`:""}</td>
+      <td class="num"><b>${fdate(dueFor(r.s,us.k))}</b>${us.k==="main"?dueTag(r.s):""}
+        ${us.k==="main"&&dueMoved(r.s)?`<div style="font-size:11.5px;color:var(--ink-3);text-decoration:line-through">เดิม ${fdate(r.s.due)}</div>`:""}</td>
       <td><span class="pill ${cls}">${txt}</span></td>
-      <td>${(()=>{const[c,t]=lvlPill(r.st.main);return `<span class="pill ${c}">${t}</span>`;})()}</td>
-      <td style="white-space:nowrap"><button class="btn" data-quick="${r.s.seq}">แจ้งสถานะ</button>
-        <button class="btn" data-setdue="${r.s.seq}" style="margin-left:5px">🗓️ เลื่อนกำหนด</button></td></tr>`;
+      <td>${(()=>{const[c,t]=lvlPill(r.st[us.k]);return `<span class="pill ${c}">${t}</span>`;})()}</td>
+      <td style="white-space:nowrap"><button class="btn" data-quick="${r.s.seq}" data-stage="${us.k}">แจ้งสถานะ</button>
+        ${us.k==="main"?`<button class="btn" data-setdue="${r.s.seq}" style="margin-left:5px">🗓️ เลื่อนกำหนด</button>`:""}</td></tr>`;
   }).join("");
 
   const docStrip=`<div class="card pad" style="margin-top:12px"><div class="eyebrow">📅 กำหนดงานเอกสาร (ทุกแห่ง)</div>
@@ -681,14 +690,18 @@ function renderOverview(){
   $("#v-overview").innerHTML = tiles + docStrip + `
   <div class="sec"><h2>ความคืบหน้าตามขั้นตอนงาน</h2><span class="note">อัปเดตจากการแจ้งหน้างานแบบเรียลไทม์</span></div>
   <div class="card pad">${stageBars}</div>
-  <div class="sec"><h2>🔥 ต้องเร่งดำเนินการ</h2><span class="note">ทุกแห่งที่ยังติดตั้งแผงไม่แล้วเสร็จ <b class="num">${urgent.length}</b> แห่ง · เรียงตามวันครบกำหนดที่ใกล้ที่สุด${urgent.filter(r=>dueMoved(r.s)).length?` · <span class="pill p-warn" style="font-size:11px">เลื่อนกำหนดแล้ว ${urgent.filter(r=>dueMoved(r.s)).length} แห่ง</span>`:""}</span></div>
-  <div class="card tablewrap"><table><thead><tr><th>การไฟฟ้า / สถานที่</th><th>ครบกำหนด</th><th>สถานะเวลา</th><th>☀️ ติดตั้งแผง/อินเวอร์เตอร์</th><th></th></tr></thead>
-  <tbody>${urg||`<tr><td colspan="5" class="empty">ติดตั้งครบทุกแห่งแล้ว</td></tr>`}</tbody></table></div>
+  <div class="sec"><h2>🔥 ต้องเร่งดำเนินการ</h2><span class="note">ทุกแห่งที่ยัง${us.short}ไม่แล้วเสร็จ <b class="num">${urgList.length}</b> แห่ง · เรียงตามวันครบกำหนดที่ใกล้ที่สุด${us.k==="main"&&urgent.filter(r=>dueMoved(r.s)).length?` · <span class="pill p-warn" style="font-size:11px">เลื่อนกำหนดแล้ว ${urgent.filter(r=>dueMoved(r.s)).length} แห่ง</span>`:""}</span></div>
+  <div class="chips" id="ubar" style="margin-bottom:8px">${URG.map(x=>{const n=urgBy(x.k).length;return `<button class="chip" data-u="${x.k}" aria-pressed="${x.k===us.k}">${x.n} <span class="num">(ค้าง ${n})</span></button>`;}).join("")}
+    <button class="chip" id="ugo" type="button" style="margin-left:auto">📑 ดูรายละเอียดงานปิดงาน / ขึ้นทะเบียนทรัพย์สิน →</button></div>
+  <div class="card tablewrap"><table><thead><tr><th>การไฟฟ้า / สถานที่</th><th>ครบกำหนด</th><th>สถานะเวลา</th><th>${us.n}</th><th></th></tr></thead>
+  <tbody>${urg||`<tr><td colspan="5" class="empty">${us.short}ครบทุกแห่งแล้ว</td></tr>`}</tbody></table></div>
   <div class="sec"><h2>📋 รายการทั้งหมด 36 แห่ง</h2><span class="note">เก็บหลักฐานรูปถ่าย + พิกัด เฉพาะขั้น “ติดตั้งแผง/อินเวอร์เตอร์” ${noProofCount()?`&mdash; <span class="noproof">${noProofCount()} แห่งยังไม่มีหลักฐาน</span> (ป้ายเส้นประ + เครื่องหมาย *)`:"&mdash; ทุกแห่งที่ติดตั้งแผงแล้วเสร็จ มีรูปถ่ายยืนยันครบ"}</span></div>
   ${filterBar()}
   <div class="card tablewrap" id="alltbl"></div>`;
 
-  $$("#v-overview [data-quick]").forEach(b=>b.onclick=()=>{state.form.siteSeq=b.dataset.quick;state.form.step=1;go("report");});
+  $$("#v-overview [data-quick]").forEach(b=>b.onclick=()=>{state.form.siteSeq=b.dataset.quick;if(b.dataset.stage)state.form.stage=b.dataset.stage;state.form.step=1;go("report");});
+  $$("#ubar [data-u]").forEach(b=>b.onclick=()=>{state.urgStage=b.dataset.u;renderOverview();});
+  const ugo=$("#ugo"); if(ugo) ugo.onclick=()=>go("docs");
   $$("#v-overview [data-setdue]").forEach(b=>b.onclick=()=>{state.dueForm.siteSeq=b.dataset.setdue;go("due");});
   wireFilter(); renderAllTable(); wireSiteLinks("#v-overview");
 }
@@ -727,6 +740,56 @@ function renderAllTable(){
 }
 function wireSiteLinks(root){
   $$(root+" [data-site]").forEach(b=>b.onclick=()=>go("site",+b.dataset.site));
+}
+
+/* =======================================================================  DOCS: ปิดงาน / ขึ้นทะเบียนทรัพย์สิน  */
+const DOCJOBS=[{k:"close",n:"✅ ปิดงาน"},{k:"asset",n:"🏛️ ขึ้นทะเบียนทรัพย์สิน"}];
+const DOCST=[["all","ทุกสถานะ"],["todo","⬜ ยังไม่ดำเนินการ"],["prog","🔄 กำลังดำเนินการ"],["done","✅ แล้วเสร็จ"],["issue","⚠️ มีปัญหา"],["overdue","⏰ เลยกำหนด"]];
+const lvlKey=v=>v===1?"done":v===0.5?"prog":v===-1?"issue":"todo";
+function latestRep(site,k){return live().filter(r=>r.siteSeq===site.seq&&r.stage===k).sort((a,b)=>b.ts-a.ts)[0]||null;}
+function renderDocs(){
+  const F=state.docF, rows=SITES.map(s=>({s,st:siteStatus(s)}));
+  const stats=docDueStats(rows);
+  const tile=x=>{const jn=DOCJOBS.find(j=>j.k===x.k).n, pct=Math.round(x.done/rows.length*100);
+    const prog=rows.filter(r=>r.st[x.k]===0.5).length, iss=rows.filter(r=>r.st[x.k]===-1).length, todo=rows.filter(r=>!r.st[x.k]).length;
+    return `<div class="tile" style="--stripe:${x.k==="close"?"var(--c6)":"var(--c7)"}"><div class="k">${jn}</div>
+      <div class="v num">${x.done}<span style="font-size:15px;color:var(--ink-3)"> / ${rows.length}</span></div>
+      <div class="bar"><i style="width:${pct}%;background:${x.k==="close"?"var(--c6)":"var(--c7)"}"></i></div>
+      <div class="s num"><b style="font-size:14px">${pct}%</b> · กำหนด ${fdate(x.iso)}${stageDueTag(x.k,x.left===0?1:0)}</div>
+      <div class="s num" style="margin-top:4px">ยังไม่ดำเนินการ ${todo} · กำลังดำเนินการ ${prog}${iss?` · ⚠️ ปัญหา ${iss}`:""}</div></div>`;};
+  const provs=[...new Set(SITES.map(x=>x.prov))];
+  const jobsSel=F.job==="all"?["close","asset"]:[F.job];
+  const q=F.q.trim().toLowerCase();
+  const matchSt=(r,k)=>F.st==="all"||(F.st==="overdue"?(r.st[k]!==1&&daysTo(STAGE_DUE[k])<0):lvlKey(r.st[k])===F.st);
+  const list=rows.filter(r=>(F.prov==="all"||r.s.prov===F.prov)&&(!q||r.s.name.toLowerCase().includes(q)||r.s.wbs.toLowerCase().includes(q))&&jobsSel.some(k=>matchSt(r,k)));
+  const cell=(r,k)=>{const[c,t]=lvlPill(r.st[k]);const lr=latestRep(r.s,k);
+    const extra=k==="asset"&&lr&&lr.assetNo?`<div class="num" style="font-size:11.5px;color:var(--ink-2);margin-top:3px;font-family:ui-monospace,monospace;word-break:break-all">${esc(String(lr.assetNo).split("|").map(x=>x.trim()).filter(Boolean).slice(0,2).join(" · "))}${String(lr.assetNo).split("|").length>2?" …":""}</div>`:"";
+    return `<span class="pill ${c}">${t}</span>${r.st[k]===1?"":stageDueTag(k,r.st[k])}${lr?`<div class="num" style="font-size:11.5px;color:var(--ink-3);margin-top:3px">แจ้งล่าสุด ${fdate(new Date(lr.ts).toISOString().slice(0,10))}</div>`:`<div style="font-size:11.5px;color:var(--ink-3);margin-top:3px">ยังไม่มีการแจ้งในระบบ</div>`}${extra}`;};
+  const body=list.map(r=>`<tr><td class="num">${r.s.seq}</td>
+    <td><button class="linkbtn" data-site="${r.s.seq}">${esc(r.s.name)}</button><div style="font-size:12px;color:var(--ink-3)">${esc(r.s.owner)}</div></td>
+    <td>${esc(r.s.prov)}</td>
+    ${F.job!=="asset"?`<td>${cell(r,"close")}</td>`:""}${F.job!=="close"?`<td>${cell(r,"asset")}</td>`:""}
+    <td style="white-space:nowrap"><button class="btn" data-quick="${r.s.seq}" data-stage="${F.job==="asset"?"asset":F.job==="close"?"close":(r.st.close!==1?"close":"asset")}">แจ้งสถานะ</button></td></tr>`).join("");
+  const filtered=F.job!=="all"||F.st!=="all"||F.prov!=="all"||q;
+  $("#v-docs").innerHTML=`<div class="tiles" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${stats.map(tile).join("")}</div>
+  <div class="sec" style="margin-top:14px"><h2>📑 สถานะรายแห่ง</h2><span class="note">แสดง <b class="num">${list.length}</b> จาก ${rows.length} แห่ง${filtered?"":" · เลือกตัวกรองเพื่อดูเฉพาะสถานะที่ต้องการ"}</span></div>
+  <div class="card pad" style="margin-bottom:10px">
+    <div class="eyebrow">งาน</div><div class="chips" id="dj" style="margin:6px 0 10px">
+      <button class="chip" data-j="all" aria-pressed="${F.job==="all"}">ทั้งสองงาน</button>${DOCJOBS.map(j=>`<button class="chip" data-j="${j.k}" aria-pressed="${F.job===j.k}">${j.n}</button>`).join("")}</div>
+    <div class="eyebrow">สถานะ</div><div class="chips" id="ds" style="margin:6px 0 10px">${DOCST.map(([k,n])=>`<button class="chip" data-s="${k}" aria-pressed="${F.st===k}">${n}</button>`).join("")}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select class="in" id="dp" style="max-width:200px"><option value="all">ทุกจังหวัด</option>${provs.map(p=>`<option${F.prov===p?" selected":""}>${esc(p)}</option>`).join("")}</select>
+      <input class="in" id="dq" placeholder="ค้นหาชื่อสถานที่ / WBS" value="${esc(F.q)}" style="max-width:250px">
+      ${filtered?`<button class="btn" id="dr" type="button">↺ ล้างตัวกรอง</button>`:""}</div></div>
+  <div class="card tablewrap"><table><thead><tr><th>#</th><th>การไฟฟ้า / ผู้รับผิดชอบ</th><th>จังหวัด</th>${F.job!=="asset"?"<th>✅ ปิดงาน<div style=\"font-weight:400;font-size:11.5px\">กำหนด "+fdate(STAGE_DUE.close)+"</div></th>":""}${F.job!=="close"?"<th>🏛️ ขึ้นทะเบียนทรัพย์สิน<div style=\"font-weight:400;font-size:11.5px\">กำหนด "+fdate(STAGE_DUE.asset)+"</div></th>":""}<th></th></tr></thead>
+  <tbody>${body||`<tr><td colspan="6" class="empty">ไม่พบรายการตามตัวกรองที่เลือก</td></tr>`}</tbody></table></div>`;
+  $$("#dj [data-j]").forEach(b=>b.onclick=()=>{F.job=b.dataset.j;renderDocs();});
+  $$("#ds [data-s]").forEach(b=>b.onclick=()=>{F.st=b.dataset.s;renderDocs();});
+  $("#dp").onchange=e=>{F.prov=e.target.value;renderDocs();};
+  const dq=$("#dq"); dq.oninput=()=>{F.q=dq.value;const pos=dq.selectionStart;renderDocs();const n=$("#dq");n.focus();try{n.setSelectionRange(pos,pos);}catch(e){}};
+  const dr=$("#dr"); if(dr) dr.onclick=()=>{state.docF={job:"all",st:"all",prov:"all",q:""};renderDocs();};
+  $$("#v-docs [data-quick]").forEach(b=>b.onclick=()=>{state.form.siteSeq=b.dataset.quick;state.form.stage=b.dataset.stage;state.form.step=1;go("report");});
+  wireSiteLinks("#v-docs");
 }
 
 /* =======================================================================  REPORT FORM  */
@@ -1849,6 +1912,7 @@ function render(){
   if(state.view==="analytics")renderAnalytics();
   if(state.view==="exec")renderExec();
   if(state.view==="due")renderDue();
+  if(state.view==="docs")renderDocs();
   if(state.view==="site")renderSite();
   const n=$("#navcount"); if(n)n.textContent=live().length;
 }
