@@ -1933,6 +1933,8 @@ function render(){
 try{ $("#buildtag").textContent = window.__BUILD || "?"; }catch(e){}
 buildNav(); render();
 
+/* จอคอมที่กว้าง 861–1365px: ย่อแถบเมนูให้เองตอนเปิดหน้า เพื่อให้ตารางแสดงครบไม่ต้องเลื่อน (กด "ขยาย" เพื่อเปิดกลับได้) */
+if(window.innerWidth>860&&window.innerWidth<1366){$("#shell").classList.add("collapsed");$("#collapse").textContent="ขยาย";}
 $("#collapse").onclick=()=>{const s=$("#shell");s.classList.toggle("collapsed");
   $("#collapse").textContent=s.classList.contains("collapsed")?"ขยาย":"ย่อแถบเมนู";};
 $("#menubtn").onclick=()=>$("#shell").classList.toggle("navopen");
