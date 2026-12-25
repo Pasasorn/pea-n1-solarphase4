@@ -1220,6 +1220,7 @@ function toast(t){
 function photoSrc(p,big){ const id=typeof p==="string"?p:(p&&p.id)||"";
   return id?`https://drive.google.com/thumbnail?id=${id}&sz=${big?"w1600":"w480"}`:""; }
 const ST_TXT={done:["p-ok","✅ แล้วเสร็จ"],progress:["p-warn","🔄 กำลังดำเนินการ"],issue:["p-crit","⚠️ มีปัญหา"],none:["p-idle","⬜ ยังไม่ดำเนินการ"]};
+const actName=k=>k==="delete"?"ลบรายการ":k==="edit"?"แก้ไขรายการ":"กู้คืนรายการ";
 const stageName=k=>(STAGES.find(x=>x.k===k)||{}).n||k;
 const statusName=k=>(ST_TXT[k]||ST_TXT.none)[1];
 
@@ -1241,7 +1242,7 @@ function renderDB(){
     const body=state.audit.filter(a=>!q||[a.siteName,a.byName,a.byId,a.reason].some(v=>String(v||"").toLowerCase().includes(q)))
       .sort((a,b)=>b.ts-a.ts).map(a=>`<tr>
         <td class="num" style="white-space:nowrap">${fdt(a.ts)}</td>
-        <td><span class="pill ${a.action==="delete"?"p-crit":"p-ok"}">${a.action==="delete"?"ลบรายการ":"กู้คืนรายการ"}</span></td>
+        <td><span class="pill ${a.action==="delete"?"p-crit":a.action==="edit"?"p-warn":"p-ok"}">${actName(a.action)}</span></td>
         <td><b>${esc(a.byName)}</b><div style="font-size:12px;color:var(--ink-3)" class="num">รหัส ${esc(a.byId)}${a.byDept?" · "+esc(a.byDept):""}</div></td>
         <td>${esc(a.siteName)}<div style="font-size:12px;color:var(--ink-3)">${esc(stageName(a.stage))} · ${esc(statusName(a.status))}</div></td>
         <td style="max-width:260px">${esc(a.reason||"—")}</td>
@@ -1268,7 +1269,7 @@ function renderDB(){
         <td>${r.deleted
           ? `<div style="font-size:12px;color:var(--crit)">ลบโดย ${esc(r.delName)}<div class="num" style="color:var(--ink-3)">รหัส ${esc(r.delId)} · ${fdt(r.delTs)}</div></div>
              <button class="btn" data-restore="${r.id}" style="margin-top:5px;font-size:12px;padding:4px 9px">กู้คืน</button>`
-          : `<button class="btn danger" data-del="${r.id}" style="font-size:12px;padding:5px 10px">ลบ</button>`}</td>
+          : `<button class="btn" data-edit="${r.id}" style="font-size:12px;padding:5px 10px;margin-right:5px">✏️ แก้ไข</button><button class="btn danger" data-del="${r.id}" style="font-size:12px;padding:5px 10px">ลบ</button>`}</td>
       </tr>`;}).join("");
     table=`<div class="card tablewrap"><table class="sticky-act" style="min-width:1080px"><thead><tr>
       <th>วันเวลาที่แจ้ง</th><th>สถานที่</th><th>ขั้นตอน</th><th>สถานะ</th><th>ผู้แจ้ง</th><th>พิกัด</th><th>บันทึก</th><th>รูปถ่าย</th><th>จัดการ</th>
@@ -1281,6 +1282,7 @@ function renderDB(){
   $("#csv").onclick=exportCSV;
   $$("#v-db [data-tab]").forEach(b=>b.onclick=()=>{state.dbFilt.tab=b.dataset.tab;renderDB();});
   $$("#v-db [data-big]").forEach(im=>im.onclick=()=>openBig(im.dataset.big));
+  $$("#v-db [data-edit]").forEach(b=>b.onclick=()=>askEdit(b.dataset.edit));
   $$("#v-db [data-del]").forEach(b=>b.onclick=()=>askDelete(b.dataset.del,"delete"));
   $$("#v-db [data-restore]").forEach(b=>b.onclick=()=>askDelete(b.dataset.restore,"restore"));
   wireSiteLinks("#v-db");
@@ -1333,6 +1335,58 @@ function askDelete(id,action){
     }catch(ex){
       err.textContent="ทำรายการไม่สำเร็จ: "+(ex&&ex.message||"ไม่ทราบสาเหตุ");
       err.hidden=false; $("#dOk",m).disabled=false;
+    }finally{ job.close(); }
+  };
+}
+
+/* ---------- แก้ไขรายการแจ้ง (สถานะ / บันทึก / วันที่) พร้อมบันทึก log ---------- */
+function askEdit(id){
+  const r=state.reports.find(x=>x.id===id); if(!r)return;
+  const dm=String(r.note||"").match(/วันที่\s*(\d{4}-\d{2}-\d{2})/);
+  const m=document.createElement("div"); m.className="modal";
+  m.innerHTML=`<div class="box" style="max-width:600px">
+    <h2 style="font-size:17px">✏️ แก้ไขรายการแจ้งสถานะ</h2>
+    <p style="color:var(--ink-2);font-size:13px;margin:6px 0 14px">${esc(r.siteName)} · ${esc(stageName(r.stage))} · แจ้งโดย ${esc(r.empName)} เมื่อ ${fdt(r.ts)}<br>
+      รูปถ่ายและพิกัดเดิมไม่เปลี่ยน ระบบจะบันทึกไว้ว่าใครแก้ไขอะไร พร้อมค่าก่อนแก้ไข</p>
+    <div class="grid" style="grid-template-columns:1fr 1fr">
+      <div><label class="f" for="eSt">สถานะ</label><select class="in" id="eSt">${["done","progress","issue"].map(k=>`<option value="${k}"${r.status===k?" selected":""}>${statusName(k)}</option>`).join("")}</select></div>
+      ${dm?`<div><label class="f" for="eDate">วันที่ในบันทึก (เดิม ${dm[1]})</label><input class="in num" id="eDate" type="date" value="${dm[1]}"></div>`:"<div></div>"}
+    </div>
+    <div style="margin-top:12px"><label class="f" for="eNote">บันทึก</label><textarea class="in" id="eNote" rows="5">${esc(r.note||"")}</textarea></div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:12px">
+      <div><label class="f" for="eId">รหัสพนักงานผู้แก้ไข <span>*</span></label><input class="in num" id="eId" inputmode="numeric"></div>
+      <div><label class="f" for="eName">ชื่อ - นามสกุล <span>*</span></label><input class="in" id="eName"></div>
+    </div>
+    <div style="margin-top:12px"><label class="f" for="eDept">สังกัด</label><input class="in" id="eDept" list="units"></div>
+    <div style="margin-top:12px"><label class="f" for="eWhy">เหตุผลที่แก้ไข <span>*</span></label><textarea class="in" id="eWhy" rows="2" placeholder="เช่น แก้วันที่ให้ตรงกับเอกสารจริง"></textarea><div class="hint">อย่างน้อย 10 ตัวอักษร</div></div>
+    <div class="err" id="eErr" hidden></div>
+    <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn" id="eCancel" type="button">ยกเลิก</button><button class="btn primary" id="eOk" type="button">บันทึกการแก้ไข</button></div></div>`;
+  document.body.appendChild(m);
+  $("#eId",m).value=state.form.emp.id; $("#eName",m).value=state.form.emp.name; $("#eDept",m).value=state.form.emp.dept;
+  $("#eCancel",m).onclick=()=>m.remove();
+  m.addEventListener("click",ev=>{if(ev.target===m)m.remove();});
+  const de=$("#eDate",m);
+  if(de) de.onchange=()=>{ if(de.value) $("#eNote",m).value=$("#eNote",m).value.replace(/วันที่\s*\d{4}-\d{2}-\d{2}/,"วันที่ "+de.value); };
+  $("#eOk",m).onclick=async()=>{
+    const byId=$("#eId",m).value.trim(), byName=$("#eName",m).value.trim(), byDept=$("#eDept",m).value.trim(),
+          reason=$("#eWhy",m).value.trim(), note=$("#eNote",m).value.trim(), status=$("#eSt",m).value, err=$("#eErr",m);
+    if(!/^\d{4,10}$/.test(byId)){err.textContent="กรอกรหัสพนักงานเป็นตัวเลข 4–10 หลัก";err.hidden=false;return;}
+    if(byName.split(/\s+/).filter(Boolean).length<2){err.textContent="กรอกทั้งชื่อและนามสกุล";err.hidden=false;return;}
+    if(reason.length<10){err.textContent="ระบุเหตุผลอย่างน้อย 10 ตัวอักษร";err.hidden=false;return;}
+    if(note===String(r.note||"").trim()&&status===r.status){err.textContent="ยังไม่มีการเปลี่ยนแปลงข้อมูล";err.hidden=false;return;}
+    err.hidden=true; $("#eOk",m).disabled=true;
+    const job=busy("กำลังบันทึกการแก้ไข…");
+    try{
+      job.set(20);
+      const res=await call("edit",{reportId:id,status,note,byId,byName,byDept,reason},job);
+      if(!res||!res.ok) throw new Error(res&&res.error||"ทำรายการไม่สำเร็จ");
+      job.set(96,"กำลังอัปเดตหน้าจอ…"); await refresh(true); job.done("ดำเนินการเรียบร้อย");
+      m.remove(); toast("แก้ไขรายการเรียบร้อย — ระบบบันทึกชื่อผู้แก้ไขไว้แล้ว");
+    }catch(ex){
+      const t=String(ex&&ex.message||"");
+      err.textContent=/unknown|ไม่รู้จัก|apiEdit|action/i.test(t)?"เซิร์ฟเวอร์ยังไม่รองรับการแก้ไข — ผู้ดูแลต้องเพิ่มโค้ด apiEdit ใน Apps Script แล้ว Deploy ใหม่ (ดูไฟล์ apps-script-edit.gs)":"ทำรายการไม่สำเร็จ: "+(t||"ไม่ทราบสาเหตุ");
+      err.hidden=false; $("#eOk",m).disabled=false;
     }finally{ job.close(); }
   };
 }
@@ -1410,7 +1464,7 @@ const repRows=()=>[...state.reports].sort((a,b)=>b.ts-a.ts).map(r=>[
   r.deleted?"ถูกลบ":"ใช้งาน", r.deleted?`${r.delName} (${r.delId})`:"", r.deleted?(r.delReason||""):""]);
 const AUD_HEAD=["วันเวลาที่ทำรายการ","การกระทำ","รหัสผู้ทำรายการ","ชื่อผู้ทำรายการ","สังกัด","สถานที่","ขั้นตอน","เหตุผล","ผู้แจ้งเดิม","เวลาที่แจ้งเดิม"];
 const audRows=()=>[...state.audit].sort((a,b)=>b.ts-a.ts).map(a=>[
-  fdt(a.ts), a.action==="delete"?"ลบรายการ":"กู้คืนรายการ", a.byId,a.byName,a.byDept||"",
+  fdt(a.ts), actName(a.action), a.byId,a.byName,a.byDept||"",
   a.siteName, stageName(a.stage), a.reason||"", a.origName||"", a.origTs?fdt(a.origTs):""]);
 
 function saveFile(filename,data){
@@ -1648,7 +1702,7 @@ function renderExec(){
       <h2>5. บันทึกการลบรายการ (ตรวจสอบย้อนหลัง)</h2>
       ${state.audit.length?`<div class="tablewrap"><table><thead><tr><th>วันเวลา</th><th>การกระทำ</th><th>ผู้ทำรายการ</th><th>รายการ</th><th>เหตุผล</th></tr></thead>
         <tbody>${[...state.audit].sort((a,b)=>b.ts-a.ts).slice(0,30).map(a=>`<tr><td class="num">${fdt(a.ts)}</td>
-          <td>${a.action==="delete"?"ลบ":"กู้คืน"}</td><td>${esc(a.byName)} <span class="num">(${esc(a.byId)})</span></td>
+          <td>${a.action==="delete"?"ลบ":a.action==="edit"?"แก้ไข":"กู้คืน"}</td><td>${esc(a.byName)} <span class="num">(${esc(a.byId)})</span></td>
           <td>${esc(a.siteName)} · ${esc(stageName(a.stage))}</td><td>${esc(a.reason||"")}</td></tr>`).join("")}</tbody></table></div>`
         :`<div style="font-size:13px;color:var(--ink-3)">ไม่มีการลบหรือแก้ไขรายการในระบบ</div>`}
     </div>`}
@@ -1977,7 +2031,7 @@ function xhrCall(action,payload,job){
 }
 function call(action,payload,job){
   if(hasGAS()){
-    const fn={submit:"apiSubmit",delete:"apiDelete",list:"apiList"}[action];
+    const fn={submit:"apiSubmit",delete:"apiDelete",edit:"apiEdit",list:"apiList"}[action];
     return new Promise((res,rej)=>{
       const r=google.script.run.withSuccessHandler(res).withFailureHandler(e=>rej(new Error(e&&e.message||"เรียกเซิร์ฟเวอร์ไม่สำเร็จ")));
       action==="list"?r[fn]():r[fn](payload);
